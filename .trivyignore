@@ -1,0 +1,11 @@
+# Accepted risk (cost-optimized architecture without VNet / Private Endpoints):
+# - infra/bootstrap/main.tf: tfstate Storage Account is accessed by GitHub-hosted
+#   runners (dynamic IPs) and protected via Entra ID OIDC, private containers,
+#   TLS 1.2, and allow_nested_items_to_be_public=false.
+# - infra/app/main.tf: JWT anti-replay Table Storage is accessed by Azure Container
+#   Apps (Consumption plan, no VNet injection) and protected via User-Assigned
+#   Managed Identity (Storage Table Data Contributor), TLS 1.2, and
+#   allow_nested_items_to_be_public=false.
+# Setting default_action="Deny" without Private Endpoints / self-hosted runners
+# would block both Terraform CI/CD and runtime JWT anti-replay.
+AZU-0012
