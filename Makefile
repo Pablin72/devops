@@ -55,7 +55,7 @@ deps-outdated: ## Report outdated Python packages in virtualenv
 check: lint security test ## Run lint, security, and tests with coverage
 
 run: ## Run microservice locally on port 8080
-	$(BIN)/uvicorn devops_service.main:app --host 0.0.0.0 --port 8080 --reload
+	$(BIN)/uvicorn --factory devops_service.main:create_app --host 0.0.0.0 --port 8080 --reload
 
 jwt: ## Generate a unique JWT for testing POST /DevOps
 	$(BIN)/python scripts/generate_jwt.py

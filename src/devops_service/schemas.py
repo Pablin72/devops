@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 
 class DevOpsRequest(BaseModel):
@@ -14,13 +14,6 @@ class DevOpsRequest(BaseModel):
     to: str = Field(min_length=1)
     sender: str = Field(alias="from", min_length=1)
     time_to_life_sec: StrictInt = Field(alias="timeToLifeSec", gt=0)
-
-    @field_validator("message", "to", "sender")
-    @classmethod
-    def reject_blank_strings(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("Field must not be blank.")
-        return value
 
 
 class DevOpsResponse(BaseModel):

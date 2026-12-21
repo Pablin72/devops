@@ -12,7 +12,7 @@ from azure.core.exceptions import ResourceExistsError
 from azure.data.tables import TableClient, TableServiceClient
 from azure.identity import DefaultAzureCredential
 
-from devops_service.config import Settings
+from devops_service.config import ReplayStoreBackend, Settings
 
 
 class TokenReplayStore(Protocol):
@@ -20,7 +20,7 @@ class TokenReplayStore(Protocol):
 
     async def claim_jti(self, jti: str, expires_at: int) -> bool:
         """Atomically claim a jti until expires_at. Returns False if already claimed."""
-        ...
+        ...  # pragma: no cover
 
 
 class InMemoryTokenReplayStore:
@@ -80,7 +80,7 @@ class AzureTableTokenReplayStore:
 
 def build_token_store(settings: Settings) -> TokenReplayStore:
     """Instantiate the configured token replay store backend."""
-    if settings.token_store_backend == "memory":
+    if settings.token_store_backend is ReplayStoreBackend.MEMORY:
         return InMemoryTokenReplayStore()
 
     if settings.azure_table_connection_string.strip():

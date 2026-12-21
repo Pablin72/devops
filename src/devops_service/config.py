@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ReplayStoreBackend(StrEnum):
+    """Supported JWT replay protection storage backends."""
+
+    MEMORY = "memory"
+    AZURE_TABLE = "azure_table"
 
 
 class Settings(BaseSettings):
@@ -26,7 +34,7 @@ class Settings(BaseSettings):
     jwt_ttl_seconds: int = Field(default=300, gt=0, le=3600)
     rotate_jwt_header: bool = True
 
-    token_store_backend: Literal["memory", "azure_table"] = "memory"
+    token_store_backend: ReplayStoreBackend = ReplayStoreBackend.MEMORY
     azure_table_name: str = "usedjtis"
     azure_table_connection_string: str = ""
     azure_table_account_url: str = ""
@@ -46,7 +54,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_cross_field_constraints(self) -> Settings:
         if (
-            self.token_store_backend == "azure_table"
+            self.token_store_backend is ReplayStoreBackend.AZURE_TABLE
             and not self.azure_table_connection_string.strip()
             and not self.azure_table_account_url.strip()
         ):
