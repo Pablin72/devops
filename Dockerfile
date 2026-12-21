@@ -22,7 +22,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-RUN python -m pip uninstall -y setuptools wheel && \
+RUN python -m pip uninstall -y setuptools wheel pip && \
+    rm -rf /usr/local/lib/python3.12/ensurepip /usr/local/lib/python3.12/site-packages/setuptools* && \
     groupadd --gid 10001 appuser && \
     useradd --uid 10001 --gid appuser --shell /usr/sbin/nologin --create-home appuser
 
@@ -30,6 +31,10 @@ WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /build/scripts /app/scripts
+
+# Remove build-only packaging tools from the final runtime image (attack surface & CVE reduction).
+RUN /opt/venv/bin/python -m pip uninstall -y setuptools wheel pip && \
+    rm -rf /opt/venv/lib/python3.12/site-packages/setuptools*
 
 USER appuser
 

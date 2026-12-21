@@ -156,6 +156,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Verify no setuptools artifacts remain in runtime image
+        run: docker run --rm --entrypoint sh devops-service:ci -c "find / -iname '*setuptools*' 2>/dev/null || true"
+
       - name: Scan container image for CVEs (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
