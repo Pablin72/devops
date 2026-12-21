@@ -180,6 +180,11 @@ jobs:
     concurrency:
       group: terraform-${{ needs.resolve-target.outputs.environment }}
       cancel-in-progress: false
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
     outputs:
       apim_gateway_url: ${{ steps.tf_out.outputs.apim_gateway_url }}
       devops_endpoint_url: ${{ steps.tf_out.outputs.devops_endpoint_url }}
@@ -203,10 +208,6 @@ jobs:
       - name: Terraform Init, Plan & Apply
         working-directory: infra/app
         env:
-          ARM_USE_OIDC: "true"
-          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           TF_VAR_acr_id: ${{ vars.ACR_ID }}
           TF_VAR_acr_login_server: ${{ vars.ACR_LOGIN_SERVER }}
           TF_VAR_image_tag: ${{ needs.resolve-target.outputs.image_tag }}
