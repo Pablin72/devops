@@ -1,41 +1,28 @@
 # NTT DevOps Microservice
 
-Microservicio REST en **Python 3.12 (FastAPI)** que expone **exclusivamente** el endpoint `/DevOps`, desarrollado bajo **TDD (Red → Green → Refactor)**, containerizado para ejecutarse en cualquier máquina o proveedor cloud, desplegado en **Azure** con **Terraform** y automatizado mediante **GitHub Actions** (CI/CD + seguridad).
+Microservicio REST en **Python 3.12 (FastAPI + Pydantic v2)** que expone **exclusivamente** el endpoint `/DevOps`, desarrollado bajo **TDD (Red → Green → Refactor)**, containerizado con **Docker** para ejecutarse en cualquier máquina o proveedor de nube, con infraestructura como código en **Terraform** y pipelines automatizados en **GitHub Actions**.
 
-## Arquitectura en Azure (orientada a costos mínimos)
+## Características principales
 
-```text
-Cliente HTTPS
-  └── Azure API Management (Consumption_0 — 1M llamadas/mes gratis)
-        • Solo permite POST /DevOps (otros métodos → 405 ERROR)
-        • Valida X-Parse-REST-API-Key
-        • Valida firma, exp, iss y aud de X-JWT-KWY (<validate-jwt>)
-        • Rate limit por IP + inyección de X-Origin-Verify
-        └── Azure Container Apps (Envoy ingress HTTPS, KEDA autoscaling)
-              • dev:  min_replicas=1, max_replicas=3 (0.25 vCPU / 0.5 GiB)
-              • prod: min_replicas=2, max_replicas=5 (≥ 2 nodos balanceados)
-              • Probes TCP :8080 (preserva /DevOps como único endpoint HTTP)
-              • Validación defensa en profundidad + rotación opcional X-JWT-KWY
-              └── Azure Table Storage (usedjtis)
-                    • Control atómico anti-replay de jti entre todas las réplicas
-                    • Acceso passwordless con User-Assigned Managed Identity
-```
-
-Recursos compartidos / observabilidad:
-- **Azure Container Registry (`Basic`)**: único ACR compartido entre `dev` y `prod` (*build once, promote many*) con pull vía Managed Identity (`AcrPull`, sin credenciales admin).
-- **Log Analytics + Application Insights**: cuota diaria limitada (`0.2 GB/día`) para mantenerse dentro de la capa gratuita.
-- **Terraform único para todos los entornos (`infra/app/`)**: la misma infraestructura se despliega tanto en `dev` como en `prod`; el pipeline selecciona automáticamente `dev.tfvars` / `dev.tfstate` (rama `develop`) o `prod.tfvars` / `prod.tfstate` (rama `master` o tag `v*.*.*`), más las variables/secretos (`TF_VAR_*`) del GitHub Environment correspondiente.
-- **Terraform remote state**: Azure Storage Account (`Standard_LRS`, versionado y cifrado TLS 1.2) con estado separado por entorno (`dev.tfstate`, `prod.tfstate`).
+- **Único endpoint expuesto:** `/DevOps` (`/docs`, `/redoc`, `/openapi.json`, `/health` y cualquier otra ruta devuelven `404 ERROR`).
+- **Único método HTTP permitido:** `POST` (`GET`, `PUT`, `PATCH`, `DELETE`, `HEAD` y `OPTIONS` devuelven `405 ERROR`).
+- **Seguridad:**
+  - Validación de API Key mediante el header `X-Parse-REST-API-Key` con comparación en tiempo constante (`hmac.compare_digest`).
+  - Validación de JWT (`X-JWT-KWY`, HS256, claims `jti`, `iat`, `exp`, `iss`, `aud`).
+  - Control atómico anti-replay por `jti` (en memoria para ejecución local y preparado para Azure Table Storage en entornos con múltiples réplicas).
+  - Rotación opcional de un nuevo JWT único en el header `X-JWT-KWY` de cada respuesta exitosa (`ROTATE_JWT_HEADER`).
+  - Configuración 100% por variables de entorno (sin secretos hardcodeados en el código).
+- **Observabilidad:** logs estructurados en JSON hacia `stdout` sin exponer headers ni credenciales.
+- **Portabilidad:** imagen Docker multi-stage con usuario no-root (`appuser`), puerto `8080` y `docker-compose.yml`.
 
 ## Contrato del endpoint `/DevOps`
 
-- **Única ruta expuesta:** `/DevOps` (`/docs`, `/redoc`, `/openapi.json`, `/health`, `/` devuelven `404 ERROR`).
-- **Único método permitido:** `POST` (`GET`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS` devuelven `405 ERROR`).
+- **URL:** `POST /DevOps`
 - **Headers requeridos:**
-  - `X-Parse-REST-API-Key: ${API_KEY}`
-  - `X-JWT-KWY: ${JWT}` (único por transacción; `jti` UUIDv4 validado en store atómico anti-replay)
+  - `X-Parse-REST-API-Key: <API_KEY>`
+  - `X-JWT-KWY: <JWT>` (único por transacción)
   - `Content-Type: application/json`
-- **Request JSON:**
+- **Body JSON:**
   ```json
   {
     "message": "This is a test",
@@ -44,107 +31,103 @@ Recursos compartidos / observabilidad:
     "timeToLifeSec": 45
   }
   ```
-- **Response `200 OK`:**
+- **Respuesta `200 OK`:**
   ```json
   {
     "message": "Hello Juan Perez your message will be sent"
   }
   ```
-  Además, la respuesta incluye el header `X-JWT-KWY` con un nuevo JWT único recién emitido (configurable con `ROTATE_JWT_HEADER`).
 
-### Prueba con cURL
+## Estructura del repositorio
 
-```bash
-export HOST="<apim-name>.azure-api.net"
-export API_KEY="<tu-api-key>"
-export JWT_SECRET="<tu-jwt-secret-de-al-menos-32-caracteres>"
-JWT=$(python scripts/generate_jwt.py)
-
-curl -X POST \
-  -H "X-Parse-REST-API-Key: ${API_KEY}" \
-  -H "X-JWT-KWY: ${JWT}" \
-  -H "Content-Type: application/json" \
-  -d '{"message": "This is a test", "to": "Juan Perez", "from": "Rita Asturia", "timeToLifeSec": 45}' \
-  "https://${HOST}/DevOps"
+```text
+.
+├── src/devops_service/      # Código fuente del microservicio (config, schemas, security, token_store, logging, main)
+├── scripts/                 # Utilidad CLI generate_jwt.py para emitir JWT únicos
+├── tests/
+│   ├── unit/                # Pruebas unitarias aisladas
+│   ├── integration/         # Pruebas de contrato HTTP y concurrencia anti-replay
+│   └── smoke/               # Pruebas E2E post-despliegue
+├── infra/                   # Infraestructura como código (Terraform)
+│   ├── bootstrap/           # Backend remoto de estado
+│   ├── shared/              # Registro de contenedores compartido
+│   └── app/                 # Stack único parametrizado por entorno (dev.tfvars / prod.tfvars)
+├── .github/workflows/       # Pipelines CI, CD y auditoría de seguridad programada
+├── Dockerfile               # Contenedor multi-stage no-root
+├── docker-compose.yml       # Ejecución local en contenedor
+├── pyproject.toml           # Dependencias y configuración de ruff, mypy, pytest y bandit
+└── Makefile                 # Comandos unificados para desarrollo, pruebas y seguridad
 ```
 
-## Desarrollo local y comandos `Makefile`
+## Cómo probarlo en local
 
-```bash
-make install     # Crea .venv con Python 3.12 e instala dependencias + herramientas dev
-make test        # Ejecuta pruebas unitarias e integración + cobertura por ramas (>= 90%)
-make lint        # Ejecuta ruff check, ruff format --check y mypy --strict
-make security    # Ejecuta bandit (SAST), pip-audit (CVEs), reporte de obsoletas y gitleaks
-make check       # Ejecuta lint + security + test
-make run         # Levanta el servicio localmente en http://localhost:8080
-make jwt         # Genera un JWT único (requiere JWT_SECRET en el entorno)
-make tf-fmt      # Verifica formato de Terraform
-make tf-validate # Valida bootstrap, shared y app (entorno único con dev.tfvars / prod.tfvars)
-```
+### Opción 1: Python + `Makefile`
 
-### Ejecución en contenedor (portable a cualquier máquina o nube)
+Requisitos: **Python 3.12+**.
+
+1. **Instalar dependencias:**
+   ```bash
+   make install
+   ```
+2. **Configurar variables de entorno locales:**
+   ```bash
+   cp .env.example .env
+   ```
+   Edita `.env` y define:
+   - `DEVOPS_API_KEY`: la API Key esperada en `X-Parse-REST-API-Key`.
+   - `JWT_SECRET`: clave secreta de al menos **32 caracteres** (puedes generar una con `openssl rand -hex 32`).
+3. **Levantar el microservicio:**
+   ```bash
+   make run
+   ```
+4. **Probar con `cURL` (en otra terminal):**
+   ```bash
+   set -a && source .env && set +a
+   JWT=$(make --no-print-directory jwt)
+
+   curl -i -X POST \
+     -H "X-Parse-REST-API-Key: ${DEVOPS_API_KEY}" \
+     -H "X-JWT-KWY: ${JWT}" \
+     -H "Content-Type: application/json" \
+     -d '{"message": "This is a test", "to": "Juan Perez", "from": "Rita Asturia", "timeToLifeSec": 45}' \
+     http://localhost:8080/DevOps
+   ```
+   - Reutilizar el mismo `JWT` devuelve `409 Conflict` con cuerpo `ERROR`.
+   - Enviar cualquier método distinto a `POST` (por ejemplo `GET`, `PUT`, `DELETE`) devuelve `405 Method Not Allowed` con cuerpo `ERROR`.
+   - Consultar cualquier otra ruta (`/`, `/docs`, `/health`, etc.) devuelve `404 Not Found` con cuerpo `ERROR`.
+
+### Opción 2: Docker Compose
+
+Requisitos: **Docker** y **Docker Compose**.
 
 ```bash
 cp .env.example .env
-# Edita DEVOPS_API_KEY y JWT_SECRET (>= 32 caracteres) en .env
+# Define DEVOPS_API_KEY y JWT_SECRET (>= 32 caracteres) en .env
 docker compose up --build
 ```
 
-## TDD y Cobertura
+El servicio quedará disponible en `http://localhost:8080/DevOps` y puede probarse con el mismo comando `cURL` de arriba.
 
-El historial de commits refleja explícitamente el ciclo **Red → Green → Refactor**:
-1. `test:` pruebas fallando antes de escribir el código de producción (`config`, `schemas`, `token_store`).
-2. `feat:` implementación mínima para pasar en verde.
-3. `test:` pruebas fallando para `security`, CLI de JWT y contrato HTTP `/DevOps`.
-4. `feat:` implementación completa de seguridad, logging JSON estructurado y endpoint único.
-5. `test:` / refactor de logging, casos borde y prueba *smoke* E2E post-despliegue.
+## Comandos de calidad, pruebas y seguridad
 
-Resultado actual: **73 pruebas aprobadas** y **99.63% de cobertura por ramas** (gate mínimo en CI: `90%`).
+```bash
+make test         # Pruebas unitarias e integración + cobertura por ramas (mínimo 90%)
+make lint         # Análisis estático (ruff check, ruff format --check y mypy --strict)
+make security     # SAST (bandit), CVEs en dependencias (pip-audit), dependencias obsoletas y gitleaks
+make check        # Ejecuta lint, security y test en secuencia
+make tf-fmt       # Verifica el formato de los archivos Terraform
+make tf-validate  # Valida la sintaxis de Terraform
+```
 
-## Pipelines CI/CD (GitHub Actions)
+## TDD y cobertura
 
-- **[ci.yml](.github/workflows/ci.yml)**: ejecuta `make lint`, `make test` (publica `coverage.xml`), `security` (`bandit`, `pip-audit`, reporte de dependencias obsoletas en Job Summary, `gitleaks`, `trivy config` sobre `infra/`), `terraform validate` y `build` + `trivy image`.
-- **[cd.yml](.github/workflows/cd.yml)**: reutiliza `ci.yml`, resuelve entorno y versión, construye/sube imagen inmutable al ACR compartido vía **OIDC**, aplica Terraform (`dev` / `prod`) y ejecuta `make test-smoke` contra `https://${HOST}/DevOps`:
-  - Push a `develop` → despliegue automático en **`dev`** (`min_replicas = 1`).
-  - Push a `master` → despliegue automático siempre en **`prod`** (`min_replicas = 2`).
-  - Push de tag `v*.*.*` → build versionado inmutable y despliegue a **`prod`**.
-  - `workflow_dispatch` → ejecución bajo demanda con `environment`, `image_tag` y `skip_build` (despliegue por versión / rollback).
-- **[security.yml](.github/workflows/security.yml)**: auditoría semanal programada de CVEs, dependencias obsoletas y secretos.
-- **[dependabot.yml](.github/dependabot.yml)**: actualizaciones automáticas semanales para `pip`, `docker`, `terraform` y `github-actions`.
+El desarrollo siguió ciclos incrementales **Red → Green → Refactor** reflejados en el historial de Git (`test:` fallando → `feat:` pasando → `refactor:`):
 
-## Guía de conexión con Azure y GitHub
+- **73 pruebas automatizadas** (unitarias e integración).
+- **99.63% de cobertura por ramas** (umbral mínimo obligatorio en CI: `90%`).
 
-1. **Rama `master` en GitHub:** sube la rama `master`, configúrala como *Default branch* en GitHub (*Settings → General → Default branch*), crea la rama `develop` y elimina `main` si no se usará.
-2. **Autenticación local en Azure:**
-   ```bash
-   az login
-   az account show
-   ```
-3. **Bootstrap de backend remoto `tfstate`:**
-   ```bash
-   terraform -chdir=infra/bootstrap init
-   terraform -chdir=infra/bootstrap apply
-   ```
-4. **ACR compartido (`infra/shared`):**
-   ```bash
-   terraform -chdir=infra/shared init \
-     -backend-config="resource_group_name=<TFSTATE_RG>" \
-     -backend-config="storage_account_name=<TFSTATE_STORAGE_ACCOUNT>" \
-     -backend-config="container_name=tfstate" \
-     -backend-config="key=shared.tfstate"
-   terraform -chdir=infra/shared apply
-   ```
-5. **OIDC para GitHub Actions (sin client secrets estáticos):**
-   ```bash
-   ./scripts/bootstrap_azure_oidc.sh Pablin72/devops
-   ```
-6. **Configuración en GitHub (`Settings → Environments` → crear `dev` y `prod`):**
-   - **Secrets** (en `dev` y `prod`):
-     - `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
-     - `DEVOPS_API_KEY` (inyecta la API Key de evaluación sin exponerla en el repo público)
-     - `JWT_SECRET` (mínimo 32 caracteres aleatorios, p. ej. `openssl rand -hex 32`)
-   - **Variables** (en `dev` y `prod`):
-     - `TFSTATE_RG`, `TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` (`tfstate`)
-     - `ACR_ID`, `ACR_NAME`, `ACR_LOGIN_SERVER`
-     - `APIM_PUBLISHER_EMAIL`
-7. **Primer despliegue:** haz push a `develop` (despliega `dev`) y a `master` (despliega `prod` con 2 réplicas detrás de Envoy + APIM). Al terminar, el Job Summary de `deploy` mostrará la URL exacta de `https://${HOST}/DevOps`.
+## Resumen de pipelines CI/CD
+
+- **CI (`ci.yml`):** se ejecuta en Pull Requests y pushes; valida `make lint`, `make test` (genera `coverage.xml`), etapa de seguridad (`bandit`, `pip-audit`, reporte de dependencias obsoletas, `gitleaks` y `trivy config`), validación de Terraform y build + escaneo de la imagen Docker con `trivy image`.
+- **CD (`cd.yml`):** se ejecuta en merges a `develop` (entorno `dev`, `min_replicas = 1`), `master` (entorno `prod`, `min_replicas = 2`), tags semánticos `v*.*.*` y ejecuciones bajo demanda (`workflow_dispatch`). Construye la imagen una sola vez por hash de contenido y promueve la misma imagen entre entornos usando el stack único `infra/app/`.
+- **Seguridad programada (`security.yml`) y Dependabot:** auditorías semanales de vulnerabilidades, dependencias obsoletas y filtración de secretos.
