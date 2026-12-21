@@ -43,6 +43,7 @@ bandit-report.json
 
 # Terraform
 **/.terraform/
+**/.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 crash.log

@@ -1,0 +1,40 @@
+<policies>
+  <inbound>
+    <base />
+    <rate-limit-by-key calls="60" renewal-period="60" counter-key="@(context.Request.IpAddress)" />
+    <choose>
+      <when condition="@(context.Request.Headers.GetValueOrDefault(&quot;X-Parse-REST-API-Key&quot;, &quot;&quot;) != &quot;{{devops-api-key}}&quot;)">
+        <return-response>
+          <set-status code="401" reason="Unauthorized" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>text/plain</value>
+          </set-header>
+          <set-body>ERROR</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <validate-jwt header-name="X-JWT-KWY" failed-validation-httpcode="401" failed-validation-error-message="ERROR" require-expiration-time="true" require-signed-tokens="true">
+      <issuer-signing-keys>
+        <key>{{devops-jwt-secret-b64}}</key>
+      </issuer-signing-keys>
+      <audiences>
+        <audience>${jwt_audience}</audience>
+      </audiences>
+      <issuers>
+        <issuer>${jwt_issuer}</issuer>
+      </issuers>
+    </validate-jwt>
+    <set-header name="X-Origin-Verify" exists-action="override">
+      <value>{{devops-origin-verify-secret}}</value>
+    </set-header>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>
