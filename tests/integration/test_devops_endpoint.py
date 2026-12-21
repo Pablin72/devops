@@ -147,9 +147,7 @@ async def test_post_devops_rejects_missing_or_invalid_api_key(
     settings = Settings(_env_file=None)
     token = create_jwt(settings)
     async with _make_client(settings) as client:
-        resp_missing = await client.post(
-            "/DevOps", headers={JWT_HEADER: token}, json=VALID_PAYLOAD
-        )
+        resp_missing = await client.post("/DevOps", headers={JWT_HEADER: token}, json=VALID_PAYLOAD)
         resp_invalid = await client.post(
             "/DevOps",
             headers={API_KEY_HEADER: "invalid-key", JWT_HEADER: token},
