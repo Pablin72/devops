@@ -6,6 +6,7 @@ import os
 
 import httpx
 import pytest
+
 from scripts.generate_jwt import build_token
 
 SAMPLE_PAYLOAD = {
@@ -30,6 +31,8 @@ def test_live_devops_contract_and_replay_protection() -> None:
     jwt_secret = _env("JWT_SECRET")
     issuer = _env("JWT_ISSUER", "devops-service")
     audience = _env("JWT_AUDIENCE", "devops-clients")
+    # APIM Consumption_0 cold starts can take ~25-35s after idle or fresh deploys.
+    timeout_seconds = float(os.environ.get("SMOKE_TIMEOUT_SECONDS", "60"))
 
     token = build_token(
         secret=jwt_secret,
@@ -43,7 +46,7 @@ def test_live_devops_contract_and_replay_protection() -> None:
         "Content-Type": "application/json",
     }
 
-    with httpx.Client(base_url=base_url, timeout=20.0) as client:
+    with httpx.Client(base_url=base_url, timeout=timeout_seconds) as client:
         ok = client.post("/DevOps", headers=headers, json=SAMPLE_PAYLOAD)
         assert ok.status_code == 200, ok.text
         assert ok.json() == {"message": "Hello Juan Perez your message will be sent"}
