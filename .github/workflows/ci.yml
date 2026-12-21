@@ -10,6 +10,20 @@ permissions:
   contents: read
 
 jobs:
+  branch-flow:
+    name: Enforce PR Source Branch
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    steps:
+      - name: Require PRs to master to originate from develop
+        shell: bash
+        run: |
+          if [[ "${{ github.head_ref }}" != "develop" ]]; then
+            echo "ERROR: Pull Requests targeting 'master' must come from 'develop' (got '${{ github.head_ref }}')." >&2
+            exit 1
+          fi
+          echo "OK: PR to 'master' originates from 'develop'."
+
   lint:
     name: Lint & Static Analysis
     runs-on: ubuntu-latest
