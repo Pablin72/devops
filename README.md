@@ -128,6 +128,6 @@ El desarrollo siguió ciclos incrementales **Red → Green → Refactor** reflej
 
 ## Resumen de pipelines CI/CD
 
-- **CI (`ci.yml`):** se ejecuta en Pull Requests y pushes; valida `make lint`, `make test` (genera `coverage.xml`), etapa de seguridad (`bandit`, `pip-audit`, reporte de dependencias obsoletas, `gitleaks` y `trivy config`), validación de Terraform y build + escaneo de la imagen Docker con `trivy image`.
+- **CI (`ci.yml`):** se ejecuta en Pull Requests (y reutilizado una sola vez por `cd.yml` tras el merge); valida `make lint`, `make test` (genera `coverage.xml`), etapa de seguridad (`bandit`, `pip-audit`, reporte de dependencias obsoletas, `gitleaks` y `trivy config`), validación de Terraform y build + escaneo de la imagen Docker con `trivy image`.
 - **CD (`cd.yml`):** se ejecuta en merges a `develop` (entorno `dev`, `min_replicas = 1`), `master` (entorno `prod`, `min_replicas = 2`), tags semánticos `v*.*.*` y ejecuciones bajo demanda (`workflow_dispatch`). Construye la imagen una sola vez por hash de contenido y promueve la misma imagen entre entornos usando el stack único `infra/app/`.
 - **Seguridad programada (`security.yml`) y Dependabot:** auditorías semanales de vulnerabilidades, dependencias obsoletas y filtración de secretos.
