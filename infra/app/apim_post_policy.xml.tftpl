@@ -1,0 +1,31 @@
+<policies>
+  <inbound>
+    <base />
+    <check-header name="X-Parse-REST-API-Key" failed-check-httpcode="401" failed-check-error-message="ERROR" ignore-case="false">
+      <value>{{devops-api-key}}</value>
+    </check-header>
+    <validate-jwt header-name="X-JWT-KWY" failed-validation-httpcode="401" failed-validation-error-message="ERROR" require-expiration-time="true" require-signed-tokens="true">
+      <issuer-signing-keys>
+        <key>{{devops-jwt-secret-b64}}</key>
+      </issuer-signing-keys>
+      <audiences>
+        <audience>${jwt_audience}</audience>
+      </audiences>
+      <issuers>
+        <issuer>${jwt_issuer}</issuer>
+      </issuers>
+    </validate-jwt>
+    <set-header name="X-Origin-Verify" exists-action="override">
+      <value>{{devops-origin-verify-secret}}</value>
+    </set-header>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

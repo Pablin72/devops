@@ -1,0 +1,24 @@
+"""Pydantic schemas defining the exact /DevOps request and response contracts."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
+
+
+class DevOpsRequest(BaseModel):
+    """Inbound JSON payload contract for POST /DevOps."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, str_strip_whitespace=True)
+
+    message: str = Field(min_length=1)
+    to: str = Field(min_length=1)
+    sender: str = Field(alias="from", min_length=1)
+    time_to_life_sec: StrictInt = Field(alias="timeToLifeSec", gt=0)
+
+
+class DevOpsResponse(BaseModel):
+    """Outbound JSON payload contract for POST /DevOps."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: str

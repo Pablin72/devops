@@ -1,0 +1,27 @@
+services:
+  devops-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: devops-service:local
+    ports:
+      - "8080:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DEVOPS_API_KEY: ${DEVOPS_API_KEY:-local-dev-api-key-change-me}
+      JWT_SECRET: ${JWT_SECRET:-local-dev-jwt-secret-must-be-at-least-32-bytes!}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-devops-service}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-devops-clients}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-300}
+      ROTATE_JWT_HEADER: ${ROTATE_JWT_HEADER:-true}
+      TOKEN_STORE_BACKEND: ${TOKEN_STORE_BACKEND:-memory}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
