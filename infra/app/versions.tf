@@ -18,7 +18,7 @@ terraform {
 provider "azurerm" {
   features {
     api_management {
-      purge_soft_delete_on_destroy = false
+      purge_soft_delete_on_destroy = var.apim_purge_soft_delete_on_destroy
     }
   }
 }

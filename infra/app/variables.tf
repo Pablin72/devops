@@ -126,6 +126,12 @@ variable "publisher_email" {
   type        = string
 }
 
+variable "apim_purge_soft_delete_on_destroy" {
+  description = "Purge APIM soft-delete on destroy (true for dev, false for prod)."
+  type        = bool
+  default     = false
+}
+
 variable "tags" {
   description = "Additional tags applied to environment resources."
   type        = map(string)

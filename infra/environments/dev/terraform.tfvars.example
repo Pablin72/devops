@@ -1,9 +1,0 @@
-location         = "eastus2"
-project          = "nttdevops"
-acr_id           = "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/rg-nttdevops-shared/providers/Microsoft.ContainerRegistry/registries/<ACR_NAME>"
-acr_login_server = "<ACR_NAME>.azurecr.io"
-image_tag        = "v0.1.0"
-publisher_email  = "you@example.com"
-# Pass secrets via environment variables, never commit them:
-# export TF_VAR_devops_api_key="..."
-# export TF_VAR_jwt_secret="..."

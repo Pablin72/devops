@@ -24,6 +24,7 @@ Cliente HTTPS
 Recursos compartidos / observabilidad:
 - **Azure Container Registry (`Basic`)**: único ACR compartido entre `dev` y `prod` (*build once, promote many*) con pull vía Managed Identity (`AcrPull`, sin credenciales admin).
 - **Log Analytics + Application Insights**: cuota diaria limitada (`0.2 GB/día`) para mantenerse dentro de la capa gratuita.
+- **Terraform único para todos los entornos (`infra/app/`)**: la misma infraestructura se despliega tanto en `dev` como en `prod`; el pipeline selecciona automáticamente `dev.tfvars` / `dev.tfstate` (rama `develop`) o `prod.tfvars` / `prod.tfstate` (rama `master` o tag `v*.*.*`), más las variables/secretos (`TF_VAR_*`) del GitHub Environment correspondiente.
 - **Terraform remote state**: Azure Storage Account (`Standard_LRS`, versionado y cifrado TLS 1.2) con estado separado por entorno (`dev.tfstate`, `prod.tfstate`).
 
 ## Contrato del endpoint `/DevOps`
@@ -78,7 +79,7 @@ make check       # Ejecuta lint + security + test
 make run         # Levanta el servicio localmente en http://localhost:8080
 make jwt         # Genera un JWT único (requiere JWT_SECRET en el entorno)
 make tf-fmt      # Verifica formato de Terraform
-make tf-validate # Valida bootstrap, shared, dev y prod
+make tf-validate # Valida bootstrap, shared y app (entorno único con dev.tfvars / prod.tfvars)
 ```
 
 ### Ejecución en contenedor (portable a cualquier máquina o nube)

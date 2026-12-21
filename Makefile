@@ -69,11 +69,10 @@ docker-scan: ## Scan container image for vulnerabilities with trivy
 tf-fmt: ## Check Terraform formatting
 	terraform fmt -check -recursive infra
 
-tf-validate: ## Validate Terraform environments and module
+tf-validate: ## Validate Terraform stacks (bootstrap, shared, app)
 	terraform -chdir=infra/bootstrap init -backend=false -input=false >/dev/null && terraform -chdir=infra/bootstrap validate
 	terraform -chdir=infra/shared init -backend=false -input=false >/dev/null && terraform -chdir=infra/shared validate
-	terraform -chdir=infra/environments/dev init -backend=false -input=false >/dev/null && terraform -chdir=infra/environments/dev validate
-	terraform -chdir=infra/environments/prod init -backend=false -input=false >/dev/null && terraform -chdir=infra/environments/prod validate
+	terraform -chdir=infra/app init -backend=false -input=false >/dev/null && terraform -chdir=infra/app validate
 
 clean: ## Remove local caches and coverage reports
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov coverage.xml .coverage bandit-report.json

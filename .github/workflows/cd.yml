@@ -164,7 +164,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Terraform Init, Plan & Apply
-        working-directory: infra/environments/${{ needs.resolve-target.outputs.environment }}
+        working-directory: infra/app
         env:
           ARM_USE_OIDC: "true"
           ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -182,12 +182,14 @@ jobs:
             -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
             -backend-config="container_name=${{ vars.TFSTATE_CONTAINER }}" \
             -backend-config="key=${{ needs.resolve-target.outputs.environment }}.tfstate"
-          terraform plan -input=false -out=tfplan
+          terraform plan -input=false \
+            -var-file="${{ needs.resolve-target.outputs.environment }}.tfvars" \
+            -out=tfplan
           terraform apply -input=false -auto-approve tfplan
 
       - name: Export deployment outputs
         id: tf_out
-        working-directory: infra/environments/${{ needs.resolve-target.outputs.environment }}
+        working-directory: infra/app
         run: |
           APIM_URL="$(terraform output -raw apim_gateway_url)"
           ENDPOINT_URL="$(terraform output -raw devops_endpoint_url)"

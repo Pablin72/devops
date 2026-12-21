@@ -12,12 +12,17 @@ updates:
       interval: "weekly"
 
   - package-ecosystem: "terraform"
-    directory: "/infra/modules/devops_stack"
+    directory: "/infra/app"
     schedule:
       interval: "weekly"
 
   - package-ecosystem: "terraform"
-    directory: "/infra/environments/prod"
+    directory: "/infra/shared"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "terraform"
+    directory: "/infra/bootstrap"
     schedule:
       interval: "weekly"
 

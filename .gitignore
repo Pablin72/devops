@@ -50,6 +50,8 @@ crash.log
 crash.*.log
 *.tfvars
 !*.tfvars.example
+!infra/app/dev.tfvars
+!infra/app/prod.tfvars
 override.tf
 override.tf.json
 *_override.tf
