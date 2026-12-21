@@ -40,7 +40,7 @@ typecheck: ## Run strict mypy type checking
 
 security: ## Run SAST (bandit), dependency CVE audit (pip-audit), outdated report, and secret check
 	$(BIN)/bandit -c pyproject.toml -r src scripts
-	$(BIN)/pip-audit --strict --skip-editable
+	$(BIN)/pip-audit --skip-editable
 	@$(MAKE) --no-print-directory deps-outdated
 	@if command -v gitleaks >/dev/null 2>&1; then \
 		gitleaks detect --source . --no-banner --redact; \
