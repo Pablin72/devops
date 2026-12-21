@@ -45,7 +45,7 @@ jobs:
       skip_build: ${{ steps.resolve.outputs.skip_build }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - id: resolve
         shell: bash
@@ -104,7 +104,7 @@ jobs:
     environment: ${{ needs.resolve-target.outputs.environment }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Azure Login (OIDC)
         uses: azure/login@v2
@@ -190,7 +190,7 @@ jobs:
       devops_endpoint_url: ${{ steps.tf_out.outputs.devops_endpoint_url }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Azure Login (OIDC)
         uses: azure/login@v2
@@ -247,7 +247,7 @@ jobs:
     environment: ${{ needs.resolve-target.outputs.environment }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
