@@ -139,7 +139,7 @@ jobs:
 
       - name: Set up Docker Buildx
         if: steps.check_acr.outputs.exists != 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to shared ACR
         if: steps.check_acr.outputs.exists != 'true'
