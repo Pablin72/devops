@@ -6,7 +6,6 @@ import os
 
 import httpx
 import pytest
-
 from scripts.generate_jwt import build_token
 
 SAMPLE_PAYLOAD = {
