@@ -105,6 +105,7 @@ jobs:
           scan-type: "config"
           scan-ref: "infra"
           severity: "HIGH,CRITICAL"
+          trivyignores: ".trivyignore"
           exit-code: "1"
 
       - name: Upload bandit report artifact

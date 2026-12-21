@@ -14,7 +14,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 COPY scripts ./scripts
 
-RUN pip install --upgrade pip && pip install .
+RUN pip install --upgrade pip "setuptools>=78.1.1" wheel && pip install .
 
 FROM python:3.12-slim AS runtime
 
@@ -22,7 +22,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-RUN groupadd --gid 10001 appuser && \
+RUN python -m pip uninstall -y setuptools wheel && \
+    groupadd --gid 10001 appuser && \
     useradd --uid 10001 --gid appuser --shell /usr/sbin/nologin --create-home appuser
 
 WORKDIR /app
