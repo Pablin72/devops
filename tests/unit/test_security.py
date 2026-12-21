@@ -141,7 +141,7 @@ def test_verify_jwt_rejects_none_algorithm(base_env: dict[str, str]) -> None:
             "iss": TEST_JWT_ISSUER,
             "aud": TEST_JWT_AUDIENCE,
         },
-        key=None,
+        key="",
         algorithm="none",
     )
     with pytest.raises(AuthenticationError):
@@ -161,3 +161,48 @@ def test_verify_origin_header_when_configured(
         verify_origin_header("wrong-origin-secret", settings)
     with pytest.raises(AuthenticationError):
         verify_origin_header(None, settings)
+
+
+@pytest.mark.unit
+def test_verify_origin_header_is_noop_when_unconfigured(base_env: dict[str, str]) -> None:
+    settings = Settings(_env_file=None)
+    verify_origin_header(None, settings)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("bad_jti", ["", "   ", 123])
+def test_verify_jwt_rejects_invalid_jti_claim(base_env: dict[str, str], bad_jti: object) -> None:
+    settings = Settings(_env_file=None)
+    now = int(time.time())
+    token = jwt.encode(
+        {
+            "jti": bad_jti,
+            "iat": now,
+            "exp": now + 300,
+            "iss": TEST_JWT_ISSUER,
+            "aud": TEST_JWT_AUDIENCE,
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+    with pytest.raises(AuthenticationError):
+        verify_jwt(token, settings)
+
+
+@pytest.mark.unit
+def test_verify_jwt_rejects_non_int_exp_claim(base_env: dict[str, str]) -> None:
+    settings = Settings(_env_file=None)
+    now = int(time.time())
+    token = jwt.encode(
+        {
+            "jti": "valid-jti",
+            "iat": now,
+            "exp": float(now + 300),
+            "iss": TEST_JWT_ISSUER,
+            "aud": TEST_JWT_AUDIENCE,
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+    with pytest.raises(AuthenticationError):
+        verify_jwt(token, settings)

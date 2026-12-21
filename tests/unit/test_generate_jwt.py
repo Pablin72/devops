@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import jwt
 import pytest
-
 from scripts.generate_jwt import build_token
+
 from tests.conftest import TEST_JWT_AUDIENCE, TEST_JWT_ISSUER, TEST_JWT_SECRET
 
 
