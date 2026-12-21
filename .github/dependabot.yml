@@ -2,31 +2,37 @@ version: 2
 updates:
   - package-ecosystem: "pip"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
 
   - package-ecosystem: "docker"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
 
   - package-ecosystem: "terraform"
     directory: "/infra/app"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
 
   - package-ecosystem: "terraform"
     directory: "/infra/shared"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
 
   - package-ecosystem: "terraform"
     directory: "/infra/bootstrap"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
