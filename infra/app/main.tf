@@ -84,17 +84,18 @@ resource "azurerm_role_assignment" "table_contributor" {
   principal_id         = azurerm_user_assigned_identity.app.principal_id
 }
 
-resource "azurerm_container_app_environment" "this" {
-  name                       = "cae-${var.project}-${var.environment}"
-  location                   = azurerm_resource_group.this.location
-  resource_group_name        = azurerm_resource_group.this.name
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.this.id
-  tags                       = local.base_tags
+# Keep the existing Container App Environment untouched when dropping it from env state.
+# Azure Free Trial subscriptions allow only 1 Container App Environment globally.
+removed {
+  from = azurerm_container_app_environment.this
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "azurerm_container_app" "this" {
   name                         = "ca-${var.project}-${var.environment}"
-  container_app_environment_id = azurerm_container_app_environment.this.id
+  container_app_environment_id = var.container_app_environment_id
   resource_group_name          = azurerm_resource_group.this.name
   revision_mode                = "Single"
   tags                         = local.base_tags
