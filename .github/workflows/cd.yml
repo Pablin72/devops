@@ -15,7 +15,7 @@ on:
           - prod
         default: dev
       image_tag:
-        description: "Optional existing image tag in ACR (e.g. v1.0.0 or sha-abc1234) for version deploy/rollback"
+        description: "Optional existing image tag in ACR (requires skip_build=true) for version deploy/rollback"
         required: false
         type: string
         default: ""
@@ -27,7 +27,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   verify:
@@ -37,77 +36,112 @@ jobs:
   resolve-target:
     name: Resolve Environment & Version
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       environment: ${{ steps.resolve.outputs.environment }}
       image_tag: ${{ steps.resolve.outputs.image_tag }}
       build_tag: ${{ steps.resolve.outputs.build_tag }}
       version_tag: ${{ steps.resolve.outputs.version_tag }}
+      is_tag_release: ${{ steps.resolve.outputs.is_tag_release }}
       skip_build: ${{ steps.resolve.outputs.skip_build }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
       - id: resolve
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          INPUT_ENV: ${{ inputs.environment }}
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          INPUT_SKIP_BUILD: ${{ inputs.skip_build }}
         run: |
-          SHORT_SHA="sha-${GITHUB_SHA::7}"
           # Content hash of the Docker build inputs so develop -> master promotes the exact same image.
           CONTENT_HASH="$(git rev-parse HEAD:src HEAD:scripts HEAD:pyproject.toml HEAD:Dockerfile HEAD:README.md | sha256sum | cut -c1-12)"
           BUILD_TAG="img-${CONTENT_HASH}"
           VERSION_TAG=""
+          IS_TAG_RELEASE="false"
           SKIP_BUILD="false"
 
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            ENV="${{ inputs.environment }}"
-            if [[ -n "${{ inputs.image_tag }}" ]]; then
-              IMAGE_TAG="${{ inputs.image_tag }}"
-            else
-              IMAGE_TAG="${BUILD_TAG}"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            ENV="$INPUT_ENV"
+            if [[ "$ENV" == "prod" && "$REF" != "refs/heads/master" ]]; then
+              echo "ERROR: Manual deployments to 'prod' must run from 'master' (got '${REF}')." >&2
+              exit 1
             fi
-            SKIP_BUILD="${{ inputs.skip_build }}"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            SKIP_BUILD="${INPUT_SKIP_BUILD:-false}"
+            if [[ -n "$INPUT_IMAGE_TAG" && "$SKIP_BUILD" != "true" ]]; then
+              echo "ERROR: Set skip_build=true when specifying image_tag so the deployed tag matches the build." >&2
+              exit 1
+            fi
+            if [[ "$SKIP_BUILD" == "true" && -z "$INPUT_IMAGE_TAG" ]]; then
+              echo "ERROR: image_tag is required when skip_build=true." >&2
+              exit 1
+            fi
+            if [[ -n "$INPUT_IMAGE_TAG" ]]; then
+              IMAGE_TAG="$INPUT_IMAGE_TAG"
+            else
+              IMAGE_TAG="$BUILD_TAG"
+            fi
+          elif [[ "$REF" == refs/tags/v* ]]; then
+            git fetch origin master --quiet
+            if ! git merge-base --is-ancestor "$SHA" origin/master; then
+              echo "ERROR: Release tag '${REF_NAME}' must point to a commit on 'master'." >&2
+              exit 1
+            fi
             ENV="prod"
-            VERSION_TAG="${GITHUB_REF_NAME}"
-            IMAGE_TAG="${VERSION_TAG}"
-          elif [[ "${GITHUB_REF}" == "refs/heads/master" ]]; then
+            VERSION_TAG="$REF_NAME"
+            IMAGE_TAG="$VERSION_TAG"
+            IS_TAG_RELEASE="true"
+          elif [[ "$REF" == "refs/heads/master" ]]; then
             ENV="prod"
-            IMAGE_TAG="${BUILD_TAG}"
+            IMAGE_TAG="$BUILD_TAG"
           else
             ENV="dev"
-            IMAGE_TAG="${BUILD_TAG}"
+            IMAGE_TAG="$BUILD_TAG"
           fi
 
-          if [[ "${SKIP_BUILD}" == "true" && -z "${{ inputs.image_tag }}" ]]; then
-            echo "ERROR: image_tag is required when skip_build=true." >&2
-            exit 1
-          fi
-
-          echo "environment=${ENV}" >> "$GITHUB_OUTPUT"
-          echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
-          echo "build_tag=${BUILD_TAG}" >> "$GITHUB_OUTPUT"
-          echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
-          echo "skip_build=${SKIP_BUILD}" >> "$GITHUB_OUTPUT"
+          {
+            echo "environment=${ENV}"
+            echo "image_tag=${IMAGE_TAG}"
+            echo "build_tag=${BUILD_TAG}"
+            echo "version_tag=${VERSION_TAG}"
+            echo "is_tag_release=${IS_TAG_RELEASE}"
+            echo "skip_build=${SKIP_BUILD}"
+          } >> "$GITHUB_OUTPUT"
 
           {
             echo "### Deployment Target"
             echo "- **Environment:** \`${ENV}\`"
             echo "- **Image Tag:** \`${IMAGE_TAG}\`"
             echo "- **Content Tag:** \`${BUILD_TAG}\`"
+            echo "- **Tag Release:** \`${IS_TAG_RELEASE}\`"
             echo "- **Skip Build:** \`${SKIP_BUILD}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
   build-and-push:
     name: Build or Promote Image in ACR
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [verify, resolve-target]
-    if: needs.resolve-target.outputs.skip_build != 'true'
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.resolve-target.result == 'success' && needs.resolve-target.outputs.skip_build != 'true' }}
     environment: ${{ needs.resolve-target.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      prod_already_current: ${{ steps.check_acr.outputs.prod_already_current }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Azure Login (OIDC)
-        uses: azure/login@v2
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -116,50 +150,75 @@ jobs:
       - name: Check if image already exists in shared ACR
         id: check_acr
         shell: bash
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          BUILD_TAG: ${{ needs.resolve-target.outputs.build_tag }}
+          VERSION_TAG: ${{ needs.resolve-target.outputs.version_tag }}
+          IS_TAG_RELEASE: ${{ needs.resolve-target.outputs.is_tag_release }}
+          TARGET_ENV: ${{ needs.resolve-target.outputs.environment }}
         run: |
-          BUILD_TAG="${{ needs.resolve-target.outputs.build_tag }}"
-          VERSION_TAG="${{ needs.resolve-target.outputs.version_tag }}"
           EXISTING="$(az acr repository show-tags \
-            --name "${{ vars.ACR_NAME }}" \
+            --name "$ACR_NAME" \
             --repository devops-service \
             --query "[?@=='${BUILD_TAG}']" -o tsv 2>/dev/null || true)"
+          PROD_ALREADY_CURRENT="false"
 
-          if [[ -n "${EXISTING}" ]]; then
+          if [[ -n "$EXISTING" ]]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "Promoting existing image devops-service:${BUILD_TAG} (no rebuild)."
-            if [[ -n "${VERSION_TAG}" ]]; then
+            if [[ -n "$VERSION_TAG" ]]; then
               az acr import --force \
-                --name "${{ vars.ACR_NAME }}" \
-                --source "${{ vars.ACR_LOGIN_SERVER }}/devops-service:${BUILD_TAG}" \
+                --name "$ACR_NAME" \
+                --source "${ACR_LOGIN_SERVER}/devops-service:${BUILD_TAG}" \
                 --image "devops-service:${VERSION_TAG}"
+            fi
+            if [[ "$IS_TAG_RELEASE" == "true" && "$TARGET_ENV" == "prod" ]]; then
+              CURRENT_IMG="$(az containerapp show \
+                -n ca-nttdevops-prod -g rg-nttdevops-prod \
+                --query 'properties.template.containers[0].image' -o tsv 2>/dev/null || true)"
+              if [[ "$CURRENT_IMG" == "${ACR_LOGIN_SERVER}/devops-service:${BUILD_TAG}" ]]; then
+                PROD_ALREADY_CURRENT="true"
+                echo "prod already runs ${CURRENT_IMG}; skipping redundant terraform apply."
+              fi
             fi
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+          echo "prod_already_current=${PROD_ALREADY_CURRENT}" >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         if: steps.check_acr.outputs.exists != 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Log in to shared ACR
         if: steps.check_acr.outputs.exists != 'true'
-        run: az acr login --name "${{ vars.ACR_NAME }}"
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+        run: az acr login --name "$ACR_NAME"
 
       - name: Compute image tags
         id: tags
         if: steps.check_acr.outputs.exists != 'true'
         shell: bash
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          BUILD_TAG: ${{ needs.resolve-target.outputs.build_tag }}
+          VERSION_TAG: ${{ needs.resolve-target.outputs.version_tag }}
+          SHA: ${{ github.sha }}
         run: |
-          BASE="${{ vars.ACR_LOGIN_SERVER }}/devops-service"
-          TAGS="${BASE}:${{ needs.resolve-target.outputs.build_tag }},${BASE}:sha-${GITHUB_SHA::7}"
-          if [[ -n "${{ needs.resolve-target.outputs.version_tag }}" ]]; then
-            TAGS="${TAGS},${BASE}:${{ needs.resolve-target.outputs.version_tag }}"
+          SHORT_SHA="sha-${SHA::7}"
+          BASE="${ACR_LOGIN_SERVER}/devops-service"
+          TAGS="${BASE}:${BUILD_TAG},${BASE}:${SHORT_SHA}"
+          if [[ -n "$VERSION_TAG" ]]; then
+            TAGS="${TAGS},${BASE}:${VERSION_TAG}"
           fi
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push immutable image
         if: steps.check_acr.outputs.exists != 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: true
@@ -170,13 +229,18 @@ jobs:
   deploy:
     name: Terraform Deploy (${{ needs.resolve-target.outputs.environment }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [verify, resolve-target, build-and-push]
     if: |
-      always() &&
+      !cancelled() &&
       needs.verify.result == 'success' &&
       needs.resolve-target.result == 'success' &&
-      (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
+      (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped') &&
+      needs.build-and-push.outputs.prod_already_current != 'true'
     environment: ${{ needs.resolve-target.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
     concurrency:
       group: terraform-${{ needs.resolve-target.outputs.environment }}
       cancel-in-progress: false
@@ -190,17 +254,17 @@ jobs:
       devops_endpoint_url: ${{ steps.tf_out.outputs.devops_endpoint_url }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Azure Login (OIDC)
-        uses: azure/login@v2
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
           terraform_version: "1.9.8"
           terraform_wrapper: false
@@ -208,6 +272,10 @@ jobs:
       - name: Terraform Init, Plan & Apply
         working-directory: infra/app
         env:
+          TARGET_ENV: ${{ needs.resolve-target.outputs.environment }}
+          TFSTATE_RG: ${{ vars.TFSTATE_RG }}
+          TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+          TFSTATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
           TF_VAR_acr_id: ${{ vars.ACR_ID }}
           TF_VAR_acr_login_server: ${{ vars.ACR_LOGIN_SERVER }}
           TF_VAR_container_app_environment_id: ${{ vars.CONTAINER_APP_ENVIRONMENT_ID }}
@@ -217,48 +285,47 @@ jobs:
           TF_VAR_publisher_email: ${{ vars.APIM_PUBLISHER_EMAIL }}
         run: |
           terraform init -input=false \
-            -backend-config="resource_group_name=${{ vars.TFSTATE_RG }}" \
-            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
-            -backend-config="container_name=${{ vars.TFSTATE_CONTAINER }}" \
-            -backend-config="key=${{ needs.resolve-target.outputs.environment }}.tfstate"
+            -backend-config="resource_group_name=${TFSTATE_RG}" \
+            -backend-config="storage_account_name=${TFSTATE_STORAGE_ACCOUNT}" \
+            -backend-config="container_name=${TFSTATE_CONTAINER}" \
+            -backend-config="key=${TARGET_ENV}.tfstate"
           terraform plan -input=false \
-            -var-file="${{ needs.resolve-target.outputs.environment }}.tfvars" \
+            -var-file="${TARGET_ENV}.tfvars" \
             -out=tfplan
           terraform apply -input=false -auto-approve tfplan
 
       - name: Export deployment outputs
         id: tf_out
         working-directory: infra/app
+        env:
+          TARGET_ENV: ${{ needs.resolve-target.outputs.environment }}
+          IMAGE_TAG: ${{ needs.resolve-target.outputs.image_tag }}
         run: |
           APIM_URL="$(terraform output -raw apim_gateway_url)"
           ENDPOINT_URL="$(terraform output -raw devops_endpoint_url)"
           echo "apim_gateway_url=${APIM_URL}" >> "$GITHUB_OUTPUT"
           echo "devops_endpoint_url=${ENDPOINT_URL}" >> "$GITHUB_OUTPUT"
           {
-            echo "### Deployed Endpoints (${{ needs.resolve-target.outputs.environment }})"
+            echo "### Deployed Endpoints (${TARGET_ENV})"
             echo "- **APIM Gateway (HOST):** \`${APIM_URL}\`"
             echo "- **Endpoint:** \`${ENDPOINT_URL}\`"
-            echo "- **Image Tag:** \`${{ needs.resolve-target.outputs.image_tag }}\`"
+            echo "- **Image Tag:** \`${IMAGE_TAG}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
   smoke-test:
     name: Smoke Test E2E
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [resolve-target, deploy]
+    # Runs even on rollback (skip_build=true) whenever deploy succeeded.
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     environment: ${{ needs.resolve-target.outputs.environment }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: "pip"
-          cache-dependency-path: "pyproject.toml"
-
-      - name: Install dependencies
-        run: make install
+      - name: Set up Python project
+        uses: ./.github/actions/setup-project
 
       - name: Run live smoke tests against APIM /DevOps
         env:
