@@ -25,6 +25,11 @@ variable "acr_login_server" {
   type        = string
 }
 
+variable "container_app_environment_id" {
+  description = "Resource ID of the shared Azure Container App Environment (Azure Free Trial allows 1 globally)."
+  type        = string
+}
+
 variable "image_name" {
   description = "Container image repository name in ACR."
   type        = string

@@ -2,8 +2,8 @@
 # Secrets and account-specific values are injected by GitHub Actions via TF_VAR_*.
 environment = "prod"
 project     = "nttdevops"
-# Separate region from dev (eastus2) to avoid the per-region Container App Environment quota.
-location                          = "eastus"
+# Must match the region of the shared Container App Environment (eastus2).
+location                          = "eastus2"
 min_replicas                      = 2
 max_replicas                      = 5
 concurrent_requests_threshold     = 20
