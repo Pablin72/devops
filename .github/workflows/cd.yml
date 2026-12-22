@@ -210,6 +210,7 @@ jobs:
         env:
           TF_VAR_acr_id: ${{ vars.ACR_ID }}
           TF_VAR_acr_login_server: ${{ vars.ACR_LOGIN_SERVER }}
+          TF_VAR_container_app_environment_id: ${{ vars.CONTAINER_APP_ENVIRONMENT_ID }}
           TF_VAR_image_tag: ${{ needs.resolve-target.outputs.image_tag }}
           TF_VAR_devops_api_key: ${{ secrets.DEVOPS_API_KEY }}
           TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
