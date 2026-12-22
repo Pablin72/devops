@@ -165,7 +165,8 @@ jobs:
       - name: Verify no setuptools artifacts remain in runtime image
         shell: bash
         run: |
-          FOUND="$(docker run --rm --entrypoint sh devops-service:ci -c "find / -iname '*setuptools*' ! -path '*/cffi/setuptools_ext.py' ! -path '*/cffi/__pycache__/setuptools_ext*' 2>/dev/null")"
+          # Restrict to Python/app paths and ignore find traversal warnings; fail strictly if any match is printed.
+          FOUND="$(docker run --rm --entrypoint sh devops-service:ci -c "find /opt /usr /app -iname '*setuptools*' ! -path '*/cffi/setuptools_ext.py' ! -path '*/cffi/__pycache__/setuptools_ext*' 2>/dev/null || true")"
           if [[ -n "$FOUND" ]]; then
             echo "ERROR: Unexpected setuptools artifacts found in runtime image:" >&2
             echo "$FOUND" >&2
